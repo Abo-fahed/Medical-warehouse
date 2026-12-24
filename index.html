@@ -129,6 +129,11 @@ dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw)}dialog::backd
 <div class="row"><div><button class="btn" onclick="exportData()">⬇️ تنزيل نسخة احتياطية</button></div>
 <div><label>استعادة نسخة</label><input type="file" id="imp" accept=".json"></div>
 <div><button class="btn2" onclick="importData()">استعادة</button></div></div></div>
+<div class="card"><h3>💾 ملف البيانات على الجهاز نفسه</h3>
+<p class="lbl">اختار ملفًا على الكمبيوتر (مثلًا على سطح المكتب أو في مجلد المخزن)، وكل تعديل تعمله هيتحفظ فيه مباشرة تلقائيًا، وتقدر تنسخه أو تصدره في أي وقت. يعمل على Chrome وEdge على الكمبيوتر. على الموبايل ثبّت البرنامج من المتصفح (إضافة إلى الشاشة الرئيسية) فيبقى تطبيقًا عاديًا وبياناته على الجهاز، مع النسخة الاحتياطية للتصدير.</p>
+<div class="row"><div><button class="btn" onclick="chooseDataFile()">📁 اختيار ملف البيانات على الجهاز</button></div>
+<div><button class="btn2" onclick="openDataFile()">📂 فتح ملف بيانات موجود</button></div></div>
+<p class="lbl" id="fileStatus">لم يتم ربط ملف بعد — البيانات محفوظة داخل البرنامج على هذا الجهاز.</p></div>
 <div class="card"><h3>🔐 صلاحيات المستخدمين</h3>
 <p class="lbl">عيّن رقمًا سريًا للمدير: عند فتح البرنامج سيطلب الرقم، ومن يدخل بدون الرقم يعمل ككاشير (بيع وطباعة فقط، بدون تعديل أسعار أو إعدادات).</p>
 <div class="row"><div><label>الرقم السري للمدير</label><input id="adminPin" type="password"></div>
@@ -162,7 +167,33 @@ DB.products=DB.products||[];DB.customers=DB.customers||[];DB.invoices=DB.invoice
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let mode='wholesale',cart=[];
 const $=id=>document.getElementById(id), fmt=n=>(+n||0).toLocaleString('ar-EG',{maximumFractionDigits:2});
-const save=()=>localStorage.setItem('medWh',JSON.stringify(DB));
+let fileHandle=null;
+const save=()=>{localStorage.setItem('medWh',JSON.stringify(DB));writeDataFile();};
+async function writeDataFile(){if(!fileHandle)return;
+ try{const w=await fileHandle.createWritable();await w.write(JSON.stringify(DB,null,1));await w.close();
+ fileStatus.textContent='✅ آخر حفظ في ملف الجهاز: '+new Date().toLocaleTimeString('ar-EG');}catch(e){}}
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('medWhFiles',1);
+ r.onupgradeneeded=()=>r.result.createObjectStore('h');r.onsuccess=()=>res(r.result);r.onerror=rej;});}
+async function storeHandle(h){const db=await idb();db.transaction('h','readwrite').objectStore('h').put(h,'data');}
+async function loadHandle(){try{const db=await idb();
+ return await new Promise(res=>{const q=db.transaction('h').objectStore('h').get('data');
+ q.onsuccess=()=>res(q.result);q.onerror=()=>res(null);});}catch(e){return null}}
+async function chooseDataFile(){if(!window.showSaveFilePicker)return alert('حفظ ملف مباشر على الجهاز يعمل على Chrome أو Edge على الكمبيوتر. على الموبايل استخدم النسخة الاحتياطية للتصدير.');
+ try{fileHandle=await showSaveFilePicker({suggestedName:'بيانات-المخزن.json',
+ types:[{description:'ملف بيانات المخزن',accept:{'application/json':['.json']}}]});
+ await storeHandle(fileHandle);await writeDataFile();
+ alert('تم ربط ملف البيانات، وكل تعديل هيتحفظ فيه مباشرة');}catch(e){}}
+async function openDataFile(){if(!window.showOpenFilePicker)return alert('فتح ملف مباشر يعمل على Chrome أو Edge على الكمبيوتر.');
+ try{const [h]=await showOpenFilePicker({types:[{description:'ملف بيانات المخزن',accept:{'application/json':['.json']}}]});
+ const f=await h.getFile(),txt=await f.text();
+ if(txt.trim()){DB=JSON.parse(txt);localStorage.setItem('medWh',JSON.stringify(DB));}
+ fileHandle=h;await storeHandle(h);renderAll();
+ fileStatus.textContent='✅ مربوط بملف: '+f.name;
+ alert('تم فتح ملف البيانات وربطه، وكل تعديل هيتحفظ فيه مباشرة');}catch(e){}}
+(async()=>{const h=await loadHandle();if(!h)return;
+ try{if(await h.queryPermission({mode:'readwrite'})=='granted'){fileHandle=h;
+ fileStatus.textContent='✅ مربوط بملف بيانات على الجهاز، والحفظ التلقائي شغال';}
+ else fileStatus.textContent='ملف البيانات مربوط، وسيطلب المتصفح إذن الكتابة عند أول تعديل أو اختر الملف من جديد.';}catch(e){}})();
 const prod=c=>DB.products.find(p=>p.code==c||(p.barcode&&p.barcode==c)), cust=id=>DB.customers.find(c=>c.id==id);
 setInterval(()=>clock.textContent=new Date().toLocaleString('ar-EG'),1000);
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
