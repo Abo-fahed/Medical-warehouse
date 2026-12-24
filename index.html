@@ -79,7 +79,7 @@ dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw)}dialog::backd
 <div class="card"><h3>➕ إضافة / تعديل صنف</h3><div class="row">
 <div><label>الكود / الباركود</label><input id="pCode" placeholder="امسح أو اكتب الكود"></div><div><label>&nbsp;</label><button class="btn2" onclick="scanProductCode()">📷 مسح الكود بالكاميرا</button></div>
 <div style="flex:2"><label>اسم الصنف</label><input id="pName"></div><div><label>&nbsp;</label><button class="btn2" onclick="scanProductName()">📷 مسح الاسم بالكاميرا</button></div>
-<div><label>وحدة القياس</label><input id="pUnit" value="قطعة"></div>
+<div><label>وحدة القياس</label><input id="pUnit" value="قطعة"></div><div><label>حجم المنتج (اختياري)</label><input id="pSize" placeholder="مثال: 500 مل / 1 لتر / 100 جم / L"></div>
 <div><label>الكمية بالمخزن</label><input id="pQty" type="number" value="0"></div>
 <div><label>حد التنبيه (أقل كمية)</label><input id="pMin" type="number" value="5"></div>
 <div><label>سعر الجملة (الشراء)</label><input id="pCost" type="number" step="0.01"></div>
@@ -193,7 +193,7 @@ function setQty(x,v){const p=prod(cart[x].code);v=Math.max(1,Math.floor(+v)||1);
 function saveInvoice(print){if(!cart.length)return alert('امسح صنفًا واحدًا على الأقل');
  const cid=saleCust.value;if(!cid)return alert('اختر العميل أو أضفه أولًا');
  const items=cart.map(i=>{const p=prod(i.code);p.qty-=i.qty;
-  return{code:p.code,name:p.name,unit:p.unit,cost:p.cost,price:i.price??price(p),qty:i.qty}});
+  return{code:p.code,name:p.name+(p.size?' - '+p.size:''),unit:p.unit,size:p.size||'',cost:p.cost,price:i.price??price(p),qty:i.qty}});
  const sub=items.reduce((s,i)=>s+i.price*i.qty,0);
  const disc=Math.min(sub,Math.max(0,+$('discount').value||0));
  const total=sub-disc,paid=Math.min(total,Math.max(0,+$('paidNow').value||0));
@@ -213,15 +213,15 @@ function renderCustOptions(){const cur=saleCust.value;
  if(list.some(c=>c.id==cur))saleCust.value=cur;}
 function saveProduct(){if(!pCode.value.trim()||!pName.value.trim())return alert('الكود والاسم مطلوبان');
  const p={code:pCode.value.trim(),name:pName.value.trim(),unit:pUnit.value||'قطعة',qty:Math.max(0,Math.floor(+pQty.value)||0),
- min:Math.max(0,Math.floor(+pMin.value)||0),cost:Math.max(0,+pCost.value||0),whole:Math.max(0,+pWhole.value||0),retail:Math.max(0,+pRetail.value||0),exp:pExp.value};
+ min:Math.max(0,Math.floor(+pMin.value)||0),cost:Math.max(0,+pCost.value||0),whole:Math.max(0,+pWhole.value||0),retail:Math.max(0,+pRetail.value||0),exp:pExp.value,size:pSize.value.trim()};
  const i=DB.products.findIndex(x=>x.code==p.code);i>=0?DB.products[i]=p:DB.products.push(p);
  save();renderAll();alert('تم حفظ الصنف');}
 function editProduct(code){const p=prod(code);pCode.value=p.code;pName.value=p.name;pUnit.value=p.unit;
- pQty.value=p.qty;pMin.value=p.min;pCost.value=p.cost;pWhole.value=p.whole||'';pRetail.value=p.retail||'';pExp.value=p.exp||'';window.scrollTo(0,0)}
+ pSize.value=p.size||'';pQty.value=p.qty;pMin.value=p.min;pCost.value=p.cost;pWhole.value=p.whole||'';pRetail.value=p.retail||'';pExp.value=p.exp||'';window.scrollTo(0,0)}
 function renderStock(){const q=(stockSearch.value||'').toLowerCase();
- stockTbl.innerHTML='<tr><th>الكود</th><th>الصنف</th><th>الوحدة</th><th>المتبقي</th><th>سعر الجملة</th><th>بيع صيدلية</th><th>بيع قطاعي</th><th>الانتهاء</th><th></th></tr>'+
+ stockTbl.innerHTML='<tr><th>الكود</th><th>الصنف</th><th>الوحدة</th><th>الحجم</th><th>المتبقي</th><th>سعر الجملة</th><th>بيع صيدلية</th><th>بيع قطاعي</th><th>الانتهاء</th><th></th></tr>'+
  DB.products.filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q)).map(p=>
- `<tr><td>${p.code}</td><td>${p.name} ${p.qty<=p.min?'<span class="badge low">⚠️ قرب ينتهي</span>':''}</td><td>${p.unit}</td>
+ `<tr><td>${p.code}</td><td>${p.name} ${p.qty<=p.min?'<span class="badge low">⚠️ قرب ينتهي</span>':''}</td><td>${p.unit}</td><td>${p.size||'-'}</td>
  <td><b>${p.qty}</b></td><td>${fmt(p.cost)}</td><td>${fmt(p.whole||p.cost*(1+(+$('markup').value||10)/100))}</td><td>${fmt(p.retail||p.cost*(1+(+$('markup').value||10)/100))}</td><td>${p.exp||'-'}</td>
  <td><button class="btn2" onclick="editProduct(decodeURIComponent('${encodeURIComponent(p.code)}'))">تعديل</button>
  <button class="btn2" onclick="label(decodeURIComponent('${encodeURIComponent(p.code)}'))">ملصق باركود</button>
@@ -287,7 +287,7 @@ async function cameraScan(cb,videoEl){if(!('BarcodeDetector'in window))return al
  const det=new BarcodeDetector(),tick=async()=>{const codes=await det.detect(v);
   if(codes.length){stream.getTracks().forEach(t=>t.stop());v.classList.add('hide');(cb||addToCart)(codes[0].rawValue);return}
   requestAnimationFrame(tick)};tick();}
-function clearProductForm(code){pCode.value=code||'';pName.value='';pUnit.value='قطعة';pQty.value=0;pMin.value=5;pCost.value='';pWhole.value='';pRetail.value='';pExp.value='';pName.focus();}
+function clearProductForm(code){pCode.value=code||'';pName.value='';pUnit.value='قطعة';pSize.value='';pQty.value=0;pMin.value=5;pCost.value='';pWhole.value='';pRetail.value='';pExp.value='';pName.focus();}
 function scanProductCode(){cameraScan(code=>{pCode.value=code;
  if(prod(code)){editProduct(code);alert('الصنف موجود، تم تحميل بياناته للتعديل')}
  else clearProductForm(code);},cam2);}
@@ -312,11 +312,11 @@ function importExcel(){if(typeof XLSX=='undefined')return alert('استيراد 
  f.arrayBuffer().then(b=>{const wb=XLSX.read(b),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
  let n=0;rows.slice(1).forEach(r=>{if(!r[0]||!r[1])return;
   const p={code:String(r[0]),name:String(r[1]),unit:r[2]||'قطعة',qty:+r[3]||0,min:+r[4]||5,
-  cost:+r[5]||0,whole:+r[6]||0,retail:+r[7]||0,exp:typeof r[8]=='number'?new Date(Math.round((r[8]-25569)*864e5)).toISOString().slice(0,10):(r[8]||'')};
+  cost:+r[5]||0,whole:+r[6]||0,retail:+r[7]||0,exp:typeof r[8]=='number'?new Date(Math.round((r[8]-25569)*864e5)).toISOString().slice(0,10):(r[8]||''),size:r[9]||''};
   const i=DB.products.findIndex(x=>x.code==p.code);i>=0?DB.products[i]=p:DB.products.push(p);n++});
  save();renderAll();alert('تم استيراد '+n+' صنف')});}
-function downloadTemplate(){if(typeof XLSX=='undefined')return alert('تنزيل النموذج يحتاج إنترنت في أول مرة');const ws=XLSX.utils.aoa_to_sheet([['الكود','الاسم','الوحدة','الكمية','حد التنبيه','سعر الجملة','سعر الصيدلية','سعر القطاعي','الانتهاء'],
- ['6221001234567','مثال: سرنجة 5 مل','علبة',100,10,50,55,65,'2027-01-01']]);
+function downloadTemplate(){if(typeof XLSX=='undefined')return alert('تنزيل النموذج يحتاج إنترنت في أول مرة');const ws=XLSX.utils.aoa_to_sheet([['الكود','الاسم','الوحدة','الكمية','حد التنبيه','سعر الجملة','سعر الصيدلية','سعر القطاعي','الانتهاء','الحجم'],
+ ['6221001234567','مثال: سرنجة 5 مل','علبة',100,10,50,55,65,'2027-01-01','500 مل']]);
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'المخزون');XLSX.writeFile(wb,'نموذج-المخزون.xlsx');}
 function exportData(){const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify(DB)],{type:'application/json'}));
