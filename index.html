@@ -92,7 +92,7 @@ dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw)}dialog::backd
 <div><button class="btn2" onclick="importExcel()">استيراد الشيت</button></div>
 <div><button class="btn2" onclick="downloadTemplate()">تنزيل نموذج Excel</button></div></div>
 <p class="lbl">أعمدة الشيت: الكود، الاسم، الوحدة، الكمية، حد التنبيه، سعر الجملة، سعر الصيدلية، سعر القطاعي، الانتهاء</p></div>
-<div class="card"><input id="stockSearch" placeholder="🔍 بحث بالاسم أو الكود" oninput="renderStock()">
+<div class="card"><div class="row"><div style="flex:3"><input id="stockSearch" placeholder="🔍 بحث بالاسم أو الكود أو الباركود" oninput="renderStock()"></div><div><button class="btn2" onclick="cameraScan(c=>{stockSearch.value=c;renderStock()},cam2)">📷 مسح باركود للبحث</button></div></div>
 <div class="wrap"><table id="stockTbl"></table></div></div>
 </section>
 
@@ -175,7 +175,10 @@ function price(p){const mk=+$('markup').value||0;
  return p.whole||+(p.cost*(1+mk/100)).toFixed(2);}
 scan.addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();addToCart(scan.value.trim());scan.value='';}});
 function addToCart(code){if(!code)return;const p=prod(code);
- if(!p){if(DB.products.length&&confirm('الباركود ده مش مربوط بصنف. هل هو صنف موجود عندك وعايز تربطه بيه؟')){linkBarcode(code);return;}if(confirm('الصنف غير موجود. إضافته الآن؟')){document.querySelector('[data-t=stock]').click();clearProductForm(code);}return;}
+ if(!p){const ch=prompt('الباركود '+code+' مش موجود في المخزن.\nاكتب 1 لإضافته كصنف جديد\nاكتب 2 لربطه بصنف موجود وتعديله\nاتركه فارغًا للإلغاء');
+  if(ch=='1'){document.querySelector('[data-t=stock]').click();clearProductForm('');pBarcode.value=code;}
+  else if(ch=='2'&&DB.products.length)linkBarcode(code);
+  return;}
  const it=cart.find(i=>i.code==code);
  if(it){if(it.qty>=p.qty)return alert('لا يوجد مخزون كافٍ: المتبقي '+p.qty);it.qty++;}
  else{if(p.qty<=0)return alert('الصنف نفد من المخزون');cart.push({code,qty:1});}
@@ -220,7 +223,7 @@ function editProduct(code){const p=prod(code);pCode.value=p.code;pName.value=p.n
  pSize.value=p.size||'';pBarcode.value=p.barcode||'';pQty.value=p.qty;pMin.value=p.min;pCost.value=p.cost;pWhole.value=p.whole||'';pRetail.value=p.retail||'';pExp.value=p.exp||'';window.scrollTo(0,0)}
 function renderStock(){const q=(stockSearch.value||'').toLowerCase();
  stockTbl.innerHTML='<tr><th>الكود</th><th>الصنف</th><th>الوحدة</th><th>الحجم</th><th>المتبقي</th><th>سعر الجملة</th><th>بيع صيدلية</th><th>بيع قطاعي</th><th>الانتهاء</th><th></th></tr>'+
- DB.products.filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q)).map(p=>
+ DB.products.filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q)||(p.barcode||'').includes(q)).map(p=>
  `<tr><td>${p.code}</td><td>${p.name} ${p.qty<=p.min?'<span class="badge low">⚠️ قرب ينتهي</span>':''}</td><td>${p.unit}</td><td>${p.size||'-'}</td>
  <td><b>${p.qty}</b></td><td>${fmt(p.cost)}</td><td>${fmt(p.whole||p.cost*(1+(+$('markup').value||10)/100))}</td><td>${fmt(p.retail||p.cost*(1+(+$('markup').value||10)/100))}</td><td>${p.exp||'-'}</td>
  <td><button class="btn2" onclick="editProduct(decodeURIComponent('${encodeURIComponent(p.code)}'))">تعديل</button>
