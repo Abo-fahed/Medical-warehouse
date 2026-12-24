@@ -79,7 +79,7 @@ dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw)}dialog::backd
 <div class="card"><h3>➕ إضافة / تعديل صنف</h3><div class="row">
 <div><label>الكود / الباركود</label><input id="pCode" placeholder="امسح أو اكتب الكود"></div><div><label>&nbsp;</label><button class="btn2" onclick="scanProductCode()">📷 مسح الكود بالكاميرا</button></div>
 <div style="flex:2"><label>اسم الصنف</label><input id="pName"></div><div><label>&nbsp;</label><button class="btn2" onclick="scanProductName()">📷 مسح الاسم بالكاميرا</button></div>
-<div><label>وحدة القياس</label><input id="pUnit" value="قطعة"></div><div><label>حجم المنتج (اختياري)</label><input id="pSize" placeholder="مثال: 500 مل / 1 لتر / 100 جم / L"></div>
+<div><label>وحدة القياس</label><input id="pUnit" value="قطعة"></div><div><label>باركود المنتج (اللي على العلبة)</label><input id="pBarcode" placeholder="امسح باركود العلبة"></div><div><label>&nbsp;</label><button class="btn2" onclick="cameraScan(c=>pBarcode.value=c,cam2)">📷 مسح باركود العلبة</button></div><div><label>حجم المنتج (اختياري)</label><input id="pSize" placeholder="مثال: 500 مل / 1 لتر / 100 جم / L"></div>
 <div><label>الكمية بالمخزن</label><input id="pQty" type="number" value="0"></div>
 <div><label>حد التنبيه (أقل كمية)</label><input id="pMin" type="number" value="5"></div>
 <div><label>سعر الجملة (الشراء)</label><input id="pCost" type="number" step="0.01"></div>
@@ -163,7 +163,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let mode='wholesale',cart=[];
 const $=id=>document.getElementById(id), fmt=n=>(+n||0).toLocaleString('ar-EG',{maximumFractionDigits:2});
 const save=()=>localStorage.setItem('medWh',JSON.stringify(DB));
-const prod=c=>DB.products.find(p=>p.code==c), cust=id=>DB.customers.find(c=>c.id==id);
+const prod=c=>DB.products.find(p=>p.code==c||(p.barcode&&p.barcode==c)), cust=id=>DB.customers.find(c=>c.id==id);
 setInterval(()=>clock.textContent=new Date().toLocaleString('ar-EG'),1000);
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
  document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
@@ -175,7 +175,7 @@ function price(p){const mk=+$('markup').value||0;
  return p.whole||+(p.cost*(1+mk/100)).toFixed(2);}
 scan.addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();addToCart(scan.value.trim());scan.value='';}});
 function addToCart(code){if(!code)return;const p=prod(code);
- if(!p){if(confirm('الصنف غير موجود. إضافته الآن؟')){document.querySelector('[data-t=stock]').click();clearProductForm(code);}return;}
+ if(!p){if(DB.products.length&&confirm('الباركود ده مش مربوط بصنف. هل هو صنف موجود عندك وعايز تربطه بيه؟')){linkBarcode(code);return;}if(confirm('الصنف غير موجود. إضافته الآن؟')){document.querySelector('[data-t=stock]').click();clearProductForm(code);}return;}
  const it=cart.find(i=>i.code==code);
  if(it){if(it.qty>=p.qty)return alert('لا يوجد مخزون كافٍ: المتبقي '+p.qty);it.qty++;}
  else{if(p.qty<=0)return alert('الصنف نفد من المخزون');cart.push({code,qty:1});}
@@ -213,11 +213,11 @@ function renderCustOptions(){const cur=saleCust.value;
  if(list.some(c=>c.id==cur))saleCust.value=cur;}
 function saveProduct(){if(!pCode.value.trim()||!pName.value.trim())return alert('الكود والاسم مطلوبان');
  const p={code:pCode.value.trim(),name:pName.value.trim(),unit:pUnit.value||'قطعة',qty:Math.max(0,Math.floor(+pQty.value)||0),
- min:Math.max(0,Math.floor(+pMin.value)||0),cost:Math.max(0,+pCost.value||0),whole:Math.max(0,+pWhole.value||0),retail:Math.max(0,+pRetail.value||0),exp:pExp.value,size:pSize.value.trim()};
+ min:Math.max(0,Math.floor(+pMin.value)||0),cost:Math.max(0,+pCost.value||0),whole:Math.max(0,+pWhole.value||0),retail:Math.max(0,+pRetail.value||0),exp:pExp.value,size:pSize.value.trim(),barcode:pBarcode.value.trim()};
  const i=DB.products.findIndex(x=>x.code==p.code);i>=0?DB.products[i]=p:DB.products.push(p);
  save();renderAll();alert('تم حفظ الصنف');}
 function editProduct(code){const p=prod(code);pCode.value=p.code;pName.value=p.name;pUnit.value=p.unit;
- pSize.value=p.size||'';pQty.value=p.qty;pMin.value=p.min;pCost.value=p.cost;pWhole.value=p.whole||'';pRetail.value=p.retail||'';pExp.value=p.exp||'';window.scrollTo(0,0)}
+ pSize.value=p.size||'';pBarcode.value=p.barcode||'';pQty.value=p.qty;pMin.value=p.min;pCost.value=p.cost;pWhole.value=p.whole||'';pRetail.value=p.retail||'';pExp.value=p.exp||'';window.scrollTo(0,0)}
 function renderStock(){const q=(stockSearch.value||'').toLowerCase();
  stockTbl.innerHTML='<tr><th>الكود</th><th>الصنف</th><th>الوحدة</th><th>الحجم</th><th>المتبقي</th><th>سعر الجملة</th><th>بيع صيدلية</th><th>بيع قطاعي</th><th>الانتهاء</th><th></th></tr>'+
  DB.products.filter(p=>!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q)).map(p=>
@@ -287,7 +287,11 @@ async function cameraScan(cb,videoEl){if(!('BarcodeDetector'in window))return al
  const det=new BarcodeDetector(),tick=async()=>{const codes=await det.detect(v);
   if(codes.length){stream.getTracks().forEach(t=>t.stop());v.classList.add('hide');(cb||addToCart)(codes[0].rawValue);return}
   requestAnimationFrame(tick)};tick();}
-function clearProductForm(code){pCode.value=code||'';pName.value='';pUnit.value='قطعة';pSize.value='';pQty.value=0;pMin.value=5;pCost.value='';pWhole.value='';pRetail.value='';pExp.value='';pName.focus();}
+function linkBarcode(code){const names=DB.products.map((p,i)=>(i+1)+'. '+p.name+' ('+p.code+')').join('\n');
+ const n=prompt('اكتب رقم الصنف اللي الباركود ده يخصه:\n'+names);
+ const p=DB.products[+n-1];if(!p)return alert('رقم غير صحيح');
+ p.barcode=code;save();renderAll();alert('تم ربط الباركود بصنف: '+p.name);addToCart(code);}
+function clearProductForm(code){pCode.value=code||'';pName.value='';pUnit.value='قطعة';pSize.value='';pBarcode.value='';pQty.value=0;pMin.value=5;pCost.value='';pWhole.value='';pRetail.value='';pExp.value='';pName.focus();}
 function scanProductCode(){cameraScan(code=>{pCode.value=code;
  if(prod(code)){editProduct(code);alert('الصنف موجود، تم تحميل بياناته للتعديل')}
  else clearProductForm(code);},cam2);}
