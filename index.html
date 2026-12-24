@@ -7,6 +7,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0b7285">
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 :root{--c:#0b7285;--c2:#1098ad;--bg:#f4f7f8;--card:#fff;--txt:#16323a;--mut:#6b7f87;--bad:#d64545;--ok:#2b8a3e;--warn:#e67700}
 *{box-sizing:border-box;font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
@@ -76,8 +77,8 @@ dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw)}dialog::backd
 
 <section id="stock" class="hide">
 <div class="card"><h3>➕ إضافة / تعديل صنف</h3><div class="row">
-<div><label>الكود / الباركود</label><input id="pCode"></div>
-<div style="flex:2"><label>اسم الصنف</label><input id="pName"></div>
+<div><label>الكود / الباركود</label><input id="pCode" placeholder="امسح أو اكتب الكود"></div><div><label>&nbsp;</label><button class="btn2" onclick="scanProductCode()">📷 مسح الكود بالكاميرا</button></div>
+<div style="flex:2"><label>اسم الصنف</label><input id="pName"></div><div><label>&nbsp;</label><button class="btn2" onclick="scanProductName()">📷 مسح الاسم بالكاميرا</button></div>
 <div><label>وحدة القياس</label><input id="pUnit" value="قطعة"></div>
 <div><label>الكمية بالمخزن</label><input id="pQty" type="number" value="0"></div>
 <div><label>حد التنبيه (أقل كمية)</label><input id="pMin" type="number" value="5"></div>
@@ -86,7 +87,7 @@ dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw)}dialog::backd
 <div><label>سعر البيع القطاعي</label><input id="pRetail" type="number" step="0.01"></div>
 <div><label>تاريخ الانتهاء (اختياري)</label><input id="pExp" type="date"></div>
 <div><button class="btn" onclick="saveProduct()">حفظ الصنف</button></div></div>
-<p class="lbl">لإدخال فاتورة تاجر: امسح/اكتب كود الصنف، عدّل الكمية وسعر الجملة الجديد، ثم حفظ — سيتم تحديث الصنف.</p>
+<video id="cam2" class="hide" style="width:100%;max-height:300px;margin-top:10px" playsinline></video><p class="lbl">لإدخال فاتورة تاجر: امسح/اكتب كود الصنف، عدّل الكمية وسعر الجملة الجديد، ثم حفظ — سيتم تحديث الصنف.</p>
 <div class="row"><div><label>استيراد من شيت Excel / CSV</label><input type="file" id="xl" accept=".xlsx,.xls,.csv"></div>
 <div><button class="btn2" onclick="importExcel()">استيراد الشيت</button></div>
 <div><button class="btn2" onclick="downloadTemplate()">تنزيل نموذج Excel</button></div></div>
@@ -174,7 +175,7 @@ function price(p){const mk=+$('markup').value||0;
  return p.whole||+(p.cost*(1+mk/100)).toFixed(2);}
 scan.addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();addToCart(scan.value.trim());scan.value='';}});
 function addToCart(code){if(!code)return;const p=prod(code);
- if(!p){if(confirm('الصنف غير موجود. إضافته الآن؟')){document.querySelector('[data-t=stock]').click();pCode.value=code;pName.focus();}return;}
+ if(!p){if(confirm('الصنف غير موجود. إضافته الآن؟')){document.querySelector('[data-t=stock]').click();clearProductForm(code);}return;}
  const it=cart.find(i=>i.code==code);
  if(it){if(it.qty>=p.qty)return alert('لا يوجد مخزون كافٍ: المتبقي '+p.qty);it.qty++;}
  else{if(p.qty<=0)return alert('الصنف نفد من المخزون');cart.push({code,qty:1});}
@@ -278,14 +279,35 @@ function renderRep(){const byCust={};DB.invoices.forEach(i=>{const c=cust(i.cust
  Object.entries(byCust).map(([n,v])=>`<tr><td>${n}</td><td>${v.n}</td><td>${fmt(v.total)}</td><td>${fmt(v.paid)}</td><td><b>${fmt(v.total-v.paid)}</b></td></tr>`).join('')+'</table></div>'+
  `<p>قيمة المخزون بسعر الجملة: <b>${fmt(DB.products.reduce((s,p)=>s+p.qty*p.cost,0))}</b></p>`;}
 function renderAll(){renderDash();renderCustOptions();renderCart();renderStock();renderCust();renderInv();renderRep();}
-async function cameraScan(){if(!('BarcodeDetector'in window))return alert('مسح الكاميرا يعمل على Chrome في أندرويد، وغير مدعوم في متصفح آيفون Safari. استخدم قارئ باركود أو اكتب الكود يدويًا');
+async function cameraScan(cb,videoEl){if(!('BarcodeDetector'in window))return alert('مسح الكاميرا يعمل على Chrome في أندرويد، وغير مدعوم في متصفح آيفون Safari. استخدم قارئ باركود أو اكتب الكود يدويًا');
  if(!navigator.mediaDevices||!window.isSecureContext)return alert('الكاميرا تحتاج فتح البرنامج من رابط https (بعد الرفع أونلاين) وليس من ملف على الجهاز');
  let stream;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}
  catch(e){return alert('لم أستطع فتح الكاميرا: اسمح للمتصفح باستخدامها ثم حاول مرة أخرى')}
- cam.srcObject=stream;cam.classList.remove('hide');await cam.play();
- const det=new BarcodeDetector(),tick=async()=>{const codes=await det.detect(cam);
-  if(codes.length){stream.getTracks().forEach(t=>t.stop());cam.classList.add('hide');addToCart(codes[0].rawValue);return}
+ const v=videoEl||cam;v.srcObject=stream;v.classList.remove('hide');await v.play();
+ const det=new BarcodeDetector(),tick=async()=>{const codes=await det.detect(v);
+  if(codes.length){stream.getTracks().forEach(t=>t.stop());v.classList.add('hide');(cb||addToCart)(codes[0].rawValue);return}
   requestAnimationFrame(tick)};tick();}
+function clearProductForm(code){pCode.value=code||'';pName.value='';pUnit.value='قطعة';pQty.value=0;pMin.value=5;pCost.value='';pWhole.value='';pRetail.value='';pExp.value='';pName.focus();}
+function scanProductCode(){cameraScan(code=>{pCode.value=code;
+ if(prod(code)){editProduct(code);alert('الصنف موجود، تم تحميل بياناته للتعديل')}
+ else clearProductForm(code);},cam2);}
+pCode.addEventListener('keydown',e=>{if(e.key=='Enter'){e.preventDefault();
+ if(prod(pCode.value.trim()))editProduct(pCode.value.trim());else pName.focus();}});
+async function scanProductName(){
+ if(typeof Tesseract=='undefined')return alert('قراءة الاسم بالكاميرا تحتاج إنترنت في أول مرة لتحميل أداة القراءة');
+ if(!navigator.mediaDevices||!window.isSecureContext)return alert('الكاميرا تحتاج فتح البرنامج من رابط https');
+ let stream;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}
+ catch(e){return alert('لم أستطع فتح الكاميرا: اسمح للمتصفح باستخدامها')}
+ cam2.srcObject=stream;cam2.classList.remove('hide');await cam2.play();
+ alert('وجّه الكاميرا على اسم المنتج المطبوع، ثم اضغط موافق للتصوير والقراءة');
+ const cv=document.createElement('canvas');cv.width=cam2.videoWidth;cv.height=cam2.videoHeight;
+ cv.getContext('2d').drawImage(cam2,0,0);
+ stream.getTracks().forEach(t=>t.stop());cam2.classList.add('hide');
+ pName.value='جارٍ قراءة الاسم...';
+ try{const r=await Tesseract.recognize(cv,'ara+eng');
+  const txt=r.data.text.split('\n').map(x=>x.trim()).filter(x=>x.length>2).join(' ');
+  pName.value=txt||'';if(!txt)alert('لم أستطع قراءة الاسم بوضوح، قرّب الكاميرا وحاول تاني أو اكتبه يدويًا');
+ }catch(e){pName.value='';alert('حدث خطأ أثناء القراءة، حاول مرة أخرى')}}
 function importExcel(){if(typeof XLSX=='undefined')return alert('استيراد Excel يحتاج إنترنت في أول مرة لتحميل مكتبته');const f=xl.files[0];if(!f)return alert('اختر ملفًا');
  f.arrayBuffer().then(b=>{const wb=XLSX.read(b),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1});
  let n=0;rows.slice(1).forEach(r=>{if(!r[0]||!r[1])return;
