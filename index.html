@@ -224,6 +224,7 @@ function renderStock(){const q=(stockSearch.value||'').toLowerCase();
  `<tr><td>${p.code}</td><td>${p.name} ${p.qty<=p.min?'<span class="badge low">⚠️ قرب ينتهي</span>':''}</td><td>${p.unit}</td><td>${p.size||'-'}</td>
  <td><b>${p.qty}</b></td><td>${fmt(p.cost)}</td><td>${fmt(p.whole||p.cost*(1+(+$('markup').value||10)/100))}</td><td>${fmt(p.retail||p.cost*(1+(+$('markup').value||10)/100))}</td><td>${p.exp||'-'}</td>
  <td><button class="btn2" onclick="editProduct(decodeURIComponent('${encodeURIComponent(p.code)}'))">تعديل</button>
+ <button class="btn2" onclick="scanLink(decodeURIComponent('${encodeURIComponent(p.code)}'))">📷 مسح وربط الباركود</button>
  <button class="btn2" onclick="label(decodeURIComponent('${encodeURIComponent(p.code)}'))">ملصق باركود</button>
  <button class="btnBad" onclick="if(confirm('حذف الصنف؟')){DB.products=DB.products.filter(x=>x.code!=decodeURIComponent('${encodeURIComponent(p.code)}'));save();renderAll()}">حذف</button></td></tr>`).join('');}
 function renderCust(){const q=(custSearch.value||'').toLowerCase();
