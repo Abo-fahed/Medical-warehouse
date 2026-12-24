@@ -287,6 +287,9 @@ async function cameraScan(cb,videoEl){if(!('BarcodeDetector'in window))return al
  const det=new BarcodeDetector(),tick=async()=>{const codes=await det.detect(v);
   if(codes.length){stream.getTracks().forEach(t=>t.stop());v.classList.add('hide');(cb||addToCart)(codes[0].rawValue);return}
   requestAnimationFrame(tick)};tick();}
+function scanLink(code){const p=prod(code);
+ cameraScan(c=>{p.barcode=c;save();renderAll();alert('تم ربط باركود '+c+' بصنف: '+p.name)},cam2);
+ document.querySelector('[data-t=stock]').click();window.scrollTo(0,0);}
 function linkBarcode(code){const names=DB.products.map((p,i)=>(i+1)+'. '+p.name+' ('+p.code+')').join('\n');
  const n=prompt('اكتب رقم الصنف اللي الباركود ده يخصه:\n'+names);
  const p=DB.products[+n-1];if(!p)return alert('رقم غير صحيح');
